@@ -1,0 +1,14 @@
+{
+  "name": "smartb2b-oms",
+  "private": true,
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev": "node ./node_modules/concurrently/dist/bin/concurrently.js -n API,WEB -c blue,green \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "test:backend": "npm --prefix backend test",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

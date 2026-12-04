@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+**/dist/
+
+# Environment variables
+.env
+**/.env
+.env.local
+**/.env.local
+
+# Local SQLite database
+backend/prisma/*.db
+backend/prisma/*.db-journal
+backend/prisma/*.db-shm
+backend/prisma/*.db-wal
+*.tsbuildinfo
+
+# Vercel & Logs
+.vercel/
+*.log
+npm-debug.log*

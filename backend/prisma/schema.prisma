@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model NguoiDung {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  email        String?  @unique
+  passwordHash String   @map("password_hash")
+  fullName     String   @map("full_name")
+  role         String   // DEALER | STAFF | ADMIN
+  isLocked     Boolean  @default(false) @map("is_locked")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  daiLy         DaiLy?
+  lichSuDuyet   LichSuDuyet[]
+  phieuXuatTao  PhieuXuatKho[] @relation("SlipCreatedBy")
+  phieuXuatGiao PhieuXuatKho[] @relation("SlipShippedBy")
+
+  @@map("nguoi_dung")
+}
+
+model DaiLy {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @unique @map("user_id")
+  companyName String   @map("company_name")
+  phone       String
+  address     String
+  creditLimit Int      @default(0) @map("credit_limit")
+  currentDebt Int      @default(0) @map("current_debt")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  nguoiDung NguoiDung @relation(fields: [userId], references: [id], onDelete: Restrict)
+  donHang   DonHang[]
+
+  @@map("dai_ly")
+}
+
+model SanPham {
+  id            Int      @id @default(autoincrement())
+  sku           String   @unique
+  name          String
+  category      String
+  basePrice     Int      @map("base_price")
+  imageUrl      String?  @map("image_url")
+  stockReal     Int      @default(0) @map("stock_real")
+  stockReserved Int      @default(0) @map("stock_reserved")
+  isHidden      Boolean  @default(false) @map("is_hidden")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  chiTietDonHang ChiTietDonHang[]
+
+  @@index([isHidden, category])
+  @@map("san_pham")
+}
+
+model DonHang {
+  id              Int       @id @default(autoincrement())
+  orderCode       String    @unique @map("order_code")
+  dealerId        Int       @map("dealer_id")
+  paymentMethod   String    @map("payment_method") // TRANSFER | CREDIT
+  status          String    // PENDING_PAYMENT | PENDING_APPROVAL | APPROVED | SHIPPED | CANCELLED
+  subtotalAmount  Int       @map("subtotal_amount")
+  discountPercent Float     @default(0) @map("discount_percent")
+  totalAmount     Int       @map("total_amount")
+  paidAt          DateTime? @map("paid_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  daiLy        DaiLy            @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+  chiTiet      ChiTietDonHang[]
+  lichSuDuyet  LichSuDuyet[]
+  phieuXuatKho PhieuXuatKho?
+
+  @@index([status, createdAt])
+  @@index([dealerId, createdAt])
+  @@map("don_hang")
+}
+
+model ChiTietDonHang {
+  id        Int @id @default(autoincrement())
+  orderId   Int @map("order_id")
+  productId Int @map("product_id")
+  quantity  Int
+  basePrice Int @map("base_price")
+  unitPrice Int @map("unit_price")
+  lineTotal Int @map("line_total")
+
+  donHang DonHang @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sanPham SanPham @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, productId])
+  @@map("chi_tiet_don_hang")
+}
+
+model LichSuDuyet {
+  id        Int      @id @default(autoincrement())
+  orderId   Int      @map("order_id")
+  actorId   Int?     @map("actor_id")
+  action    String   // APPROVE | REJECT | CANCEL | AUTO_CANCEL | CONFIRM_PAYMENT
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  donHang   DonHang    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  nguoiDung NguoiDung? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@map("lich_su_duyet")
+}
+
+model PhieuXuatKho {
+  id        Int       @id @default(autoincrement())
+  orderId   Int       @unique @map("order_id")
+  slipCode  String    @unique @map("slip_code")
+  createdBy Int       @map("created_by")
+  createdAt DateTime  @default(now()) @map("created_at")
+  shippedBy Int?      @map("shipped_by")
+  shippedAt DateTime? @map("shipped_at")
+
+  donHang       DonHang    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  nguoiLapPhieu NguoiDung  @relation("SlipCreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+  nguoiGiaoHang NguoiDung? @relation("SlipShippedBy", fields: [shippedBy], references: [id], onDelete: Restrict)
+
+  @@map("phieu_xuat_kho")
+}
+
+model MocGiaBac {
+  id              Int      @id @default(autoincrement())
+  minQty          Int      @map("min_qty")
+  maxQty          Int?     @map("max_qty")
+  discountPercent Float    @map("discount_percent")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("moc_gia_bac")
+}
+
+model CauHinhHeThong {
+  settingKey   String   @id @map("setting_key")
+  settingValue String   @map("setting_value")
+  description  String
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("cau_hinh_he_thong")
+}
