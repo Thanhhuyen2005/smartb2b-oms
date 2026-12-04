@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, AUTH_TOKEN_KEY } from '@/lib/api';
 
 export type UserRole = 'DEALER' | 'STAFF' | 'ADMIN';
 
@@ -40,6 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await apiFetch<{ user: AuthUser }>('/api/auth/me');
       setUser(res.user);
     } catch {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
       setUser(null);
     } finally {
       setLoading(false);
@@ -51,16 +52,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshMe]);
 
   const login = async (username: string, password: string) => {
-    const res = await apiFetch<{ user: AuthUser }>('/api/auth/login', {
+    const res = await apiFetch<{ token?: string; user: AuthUser }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     });
+    if (res.token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, res.token);
+    }
     setUser(res.user);
     return res.user;
   };
 
   const logout = async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    localStorage.removeItem(AUTH_TOKEN_KEY);
     setUser(null);
   };
 

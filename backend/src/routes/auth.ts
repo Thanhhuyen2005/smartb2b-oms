@@ -62,6 +62,7 @@ export function createAuthRouter(prisma: PrismaClient) {
       });
 
       res.json({
+        token,
         user: {
           id: user.id,
           username: user.username,
