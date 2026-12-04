@@ -81,6 +81,7 @@ export function StaffDashboardPage() {
   } | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
@@ -144,6 +145,7 @@ export function StaffDashboardPage() {
   const runAction = async (url: string, body?: unknown) => {
     if (actionLoading) return;
     setError('');
+    setModalError('');
     setActionLoading(true);
     try {
       const res = await apiFetch<{
@@ -173,9 +175,12 @@ export function StaffDashboardPage() {
       setSelected(null);
       setReasonModal(null);
       setReason('');
+      setModalError('');
       void loadOrders();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Thao tác thất bại');
+      const msg = err instanceof Error ? err.message : 'Thao tác thất bại';
+      setError(msg);
+      setModalError(msg);
     } finally {
       setActionLoading(false);
     }
@@ -724,6 +729,11 @@ export function StaffDashboardPage() {
             </div>
 
             {/* Modal Footer */}
+            {modalError && (
+              <div className="mx-6 mb-3 rounded-[6px] border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2 text-[13px] font-medium text-[#BA1A1A]">
+                {modalError}
+              </div>
+            )}
             <div className="flex items-center justify-end gap-2 border-t border-[rgba(195,198,215,0.5)] bg-[#EFF4FF] px-6 py-4 shrink-0">
               <button
                 type="button"
@@ -796,6 +806,11 @@ export function StaffDashboardPage() {
       >
         {reasonModal && (
           <div className="space-y-4">
+            {modalError && (
+              <div className="rounded-[6px] border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] font-medium text-[#BA1A1A]">
+                {modalError}
+              </div>
+            )}
             <div>
               <label className="mb-1 block text-sm font-medium text-[#0b1c30]">
                 Lý do bắt buộc
@@ -807,17 +822,26 @@ export function StaffDashboardPage() {
               />
             </div>
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setReasonModal(null)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setReasonModal(null);
+                  setModalError('');
+                }}
+              >
                 Đóng
               </Button>
               <Button
                 variant="danger"
-                disabled={!reason.trim()}
-                onClick={() =>
+                onClick={() => {
+                  if (!reason.trim()) {
+                    setModalError('Vui lòng nhập lý do trước khi xác nhận');
+                    return;
+                  }
                   runAction(`/api/staff/orders/${reasonModal.orderId}/${reasonModal.mode}`, {
-                    reason,
-                  })
-                }
+                    reason: reason.trim(),
+                  });
+                }}
               >
                 Xác nhận
               </Button>

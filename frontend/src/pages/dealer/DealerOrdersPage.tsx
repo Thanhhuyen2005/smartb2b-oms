@@ -67,6 +67,7 @@ export function DealerOrdersPage() {
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'total_desc' | 'total_asc'>('newest');
   const [selected, setSelected] = useState<Order | null>(null);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
 
   const loadOrders = useCallback(async () => {
     const res = await apiFetch<{ orders: Order[] }>('/api/dealer/orders');
@@ -79,15 +80,19 @@ export function DealerOrdersPage() {
 
   const handleCancel = async (orderId: number) => {
     setError('');
+    setModalError('');
     try {
       await apiFetch(`/api/dealer/orders/${orderId}/cancel`, { method: 'POST' });
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, status: 'CANCELLED' } : o)),
       );
       setSelected(null);
+      setModalError('');
       void loadOrders();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Hủy đơn thất bại');
+      const msg = err instanceof Error ? err.message : 'Hủy đơn thất bại';
+      setError(msg);
+      setModalError(msg);
     }
   };
 
@@ -403,10 +408,17 @@ export function DealerOrdersPage() {
             )}
 
             {(selected.status === 'PENDING_PAYMENT' || selected.status === 'PENDING_APPROVAL') && (
-              <div className="flex justify-end pt-2 border-t border-slate-200">
-                <Button variant="danger" onClick={() => handleCancel(selected.id)}>
-                  Hủy đơn này
-                </Button>
+              <div className="space-y-3 pt-2 border-t border-slate-200">
+                {modalError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                    {modalError}
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button variant="danger" onClick={() => handleCancel(selected.id)}>
+                    Hủy đơn này
+                  </Button>
+                </div>
               </div>
             )}
           </div>

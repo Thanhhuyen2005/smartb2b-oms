@@ -85,6 +85,7 @@ export function AdminPage() {
   const [autoCancelHours, setAutoCancelHours] = useState('24');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [notice, setNotice] = useState('');
 
   const [productModal, setProductModal] = useState<{
@@ -248,15 +249,38 @@ export function AdminPage() {
 
   const handleSaveProduct = async () => {
     if (!productModal) return;
-    setError('');
+    setModalError('');
+    if (!productModal.sku.trim()) {
+      setModalError('Vui lòng nhập Mã SKU');
+      return;
+    }
+    if (!productModal.name.trim()) {
+      setModalError('Vui lòng nhập Tên sản phẩm');
+      return;
+    }
+    if (!productModal.category.trim()) {
+      setModalError('Vui lòng nhập Nhóm hàng');
+      return;
+    }
+    if (productModal.basePrice.trim() === '' || Number(productModal.basePrice) < 0 || Number.isNaN(Number(productModal.basePrice))) {
+      setModalError('Vui lòng nhập Giá gốc hợp lệ (≥ 0)');
+      return;
+    }
+    if (
+      productModal.mode === 'create' &&
+      (productModal.stockReal.trim() === '' || Number(productModal.stockReal) < 0 || Number.isNaN(Number(productModal.stockReal)))
+    ) {
+      setModalError('Vui lòng nhập Tồn kho thực tế ban đầu hợp lệ (≥ 0)');
+      return;
+    }
     try {
       if (productModal.mode === 'create') {
         const res = await apiFetch<{ product: AdminProduct }>('/api/admin/products', {
           method: 'POST',
           body: JSON.stringify({
-            sku: productModal.sku,
-            name: productModal.name,
-            category: productModal.category,
+            sku: productModal.sku.trim(),
+            name: productModal.name.trim(),
+            category: productModal.category.trim(),
             basePrice: Number(productModal.basePrice),
             stockReal: Number(productModal.stockReal),
             imageUrl: productModal.imageUrl.trim() || null,
@@ -270,9 +294,9 @@ export function AdminPage() {
         const res = await apiFetch<{ product: AdminProduct }>(`/api/admin/products/${productModal.id}`, {
           method: 'PATCH',
           body: JSON.stringify({
-            sku: productModal.sku,
-            name: productModal.name,
-            category: productModal.category,
+            sku: productModal.sku.trim(),
+            name: productModal.name.trim(),
+            category: productModal.category.trim(),
             basePrice: Number(productModal.basePrice),
             imageUrl: productModal.imageUrl.trim() || null,
           }),
@@ -285,17 +309,22 @@ export function AdminPage() {
         showSuccess('Đã cập nhật thông tin sản phẩm');
       }
       setProductModal(null);
+      setModalError('');
       void loadProductsOnly();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lưu sản phẩm thất bại');
+      setModalError(err instanceof Error ? err.message : 'Lưu sản phẩm thất bại');
     }
   };
 
   const handleSaveStock = async () => {
     if (!stockModal) return;
-    setError('');
+    setModalError('');
+    const nextStock = Number(stockModal.stockReal);
+    if (stockModal.stockReal.trim() === '' || Number.isNaN(nextStock) || nextStock < stockModal.stockReserved) {
+      setModalError(`Tồn kho thực tế mới phải là số ≥ ${stockModal.stockReserved}`);
+      return;
+    }
     try {
-      const nextStock = Number(stockModal.stockReal);
       await apiFetch(`/api/admin/products/${stockModal.id}/stock`, {
         method: 'PATCH',
         body: JSON.stringify({ stockReal: nextStock }),
@@ -308,10 +337,11 @@ export function AdminPage() {
         ),
       );
       setStockModal(null);
+      setModalError('');
       showSuccess('Đã cập nhật tồn kho thực tế');
       void loadProductsOnly();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Cập nhật tồn kho thất bại');
+      setModalError(err instanceof Error ? err.message : 'Cập nhật tồn kho thất bại');
     }
   };
 
@@ -326,22 +356,40 @@ export function AdminPage() {
       showSuccess('Đã lưu cấu hình mốc giá bậc');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lưu mốc giá bậc thất bại');
+      throw err;
     }
   };
 
   const handleSaveTierModal = async () => {
     if (!tierModal) return;
-    const newTier: Tier = {
-      minQty: Number(tierModal.minQty),
-      maxQty: tierModal.maxQty.trim() === '' ? null : Number(tierModal.maxQty),
-      discountPercent: Number(tierModal.discountPercent),
-    };
+    setModalError('');
+    const minQty = Number(tierModal.minQty);
+    const maxQty = tierModal.maxQty.trim() === '' ? null : Number(tierModal.maxQty);
+    const discountPercent = Number(tierModal.discountPercent);
+    if (tierModal.minQty.trim() === '' || Number.isNaN(minQty) || minQty < 1) {
+      setModalError('Số lượng tối thiểu phải ≥ 1');
+      return;
+    }
+    if (maxQty !== null && (Number.isNaN(maxQty) || maxQty < minQty)) {
+      setModalError('Số lượng tối đa phải ≥ Số lượng tối thiểu');
+      return;
+    }
+    if (tierModal.discountPercent.trim() === '' || Number.isNaN(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+      setModalError('Mức giảm giá phải từ 0% đến 100%');
+      return;
+    }
+    const newTier: Tier = { minQty, maxQty, discountPercent };
     const nextTiers =
       tierModal.mode === 'create'
         ? [...tiers, newTier]
         : tiers.map((t, idx) => (idx === tierModal.index ? newTier : t));
-    await saveTiersList(nextTiers);
-    setTierModal(null);
+    try {
+      await saveTiersList(nextTiers);
+      setTierModal(null);
+      setModalError('');
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Lưu mốc giá bậc thất bại');
+    }
   };
 
   const handleSaveAutoCancel = async () => {
@@ -359,21 +407,51 @@ export function AdminPage() {
 
   const handleCreateUser = async () => {
     if (!userModal) return;
-    setError('');
+    setModalError('');
+    if (!userModal.email.trim()) {
+      setModalError('Vui lòng nhập Email đăng nhập');
+      return;
+    }
+    if (userModal.password.length < 6) {
+      setModalError('Mật khẩu phải có tối thiểu 6 ký tự');
+      return;
+    }
+    if (!userModal.fullName.trim()) {
+      setModalError('Vui lòng nhập Họ và tên');
+      return;
+    }
+    if (userModal.role === 'DEALER') {
+      if (!userModal.companyName.trim()) {
+        setModalError('Vui lòng nhập Tên công ty đại lý');
+        return;
+      }
+      if (!userModal.phone.trim()) {
+        setModalError('Vui lòng nhập Số điện thoại đại lý');
+        return;
+      }
+      if (!userModal.address.trim()) {
+        setModalError('Vui lòng nhập Địa chỉ đại lý');
+        return;
+      }
+      if (userModal.creditLimit.trim() === '' || Number(userModal.creditLimit) < 0 || Number.isNaN(Number(userModal.creditLimit))) {
+        setModalError('Hạn mức công nợ phải là số ≥ 0');
+        return;
+      }
+    }
     try {
       const res = await apiFetch<{ user: AdminUser }>('/api/admin/users', {
         method: 'POST',
         body: JSON.stringify({
-          email: userModal.email,
+          email: userModal.email.trim(),
           password: userModal.password,
-          fullName: userModal.fullName,
+          fullName: userModal.fullName.trim(),
           role: userModal.role,
           dealerInfo:
             userModal.role === 'DEALER'
               ? {
-                  companyName: userModal.companyName,
-                  phone: userModal.phone,
-                  address: userModal.address,
+                  companyName: userModal.companyName.trim(),
+                  phone: userModal.phone.trim(),
+                  address: userModal.address.trim(),
                   creditLimit: Number(userModal.creditLimit),
                 }
               : undefined,
@@ -383,10 +461,11 @@ export function AdminPage() {
         setUsers((prev) => [res.user, ...prev]);
       }
       setUserModal(null);
+      setModalError('');
       showSuccess('Đã tạo tài khoản mới');
       void loadUsersOnly();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Tạo tài khoản thất bại');
+      setModalError(err instanceof Error ? err.message : 'Tạo tài khoản thất bại');
     }
   };
 
@@ -1454,11 +1533,19 @@ export function AdminPage() {
       {/* Modal sửa hạn mức công nợ đại lý */}
       <Modal
         open={!!creditModal}
-        onClose={() => setCreditModal(null)}
+        onClose={() => {
+          setCreditModal(null);
+          setModalError('');
+        }}
         title={`Cập nhật hạn mức: ${creditModal?.companyName || ''}`}
       >
         {creditModal && (
           <div className="space-y-3 text-sm">
+            {modalError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {modalError}
+              </div>
+            )}
             <div className="rounded-lg bg-[#f8f9ff] p-3 text-xs text-[#434655]">
               Nợ hiện tại của đại lý:{' '}
               <strong className="text-[#824500]">{formatVnd(creditModal.currentDebt)}</strong>
@@ -1477,14 +1564,24 @@ export function AdminPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setCreditModal(null)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setCreditModal(null);
+                  setModalError('');
+                }}
+              >
                 Hủy
               </Button>
               <Button
                 onClick={async () => {
-                  setError('');
+                  setModalError('');
+                  const nextLimit = Number(creditModal.creditLimit);
+                  if (creditModal.creditLimit.trim() === '' || Number.isNaN(nextLimit) || nextLimit < 0) {
+                    setModalError('Hạn mức công nợ mới phải là số ≥ 0');
+                    return;
+                  }
                   try {
-                    const nextLimit = Number(creditModal.creditLimit);
                     await apiFetch(`/api/admin/dealers/${creditModal.dealerId}/credit-limit`, {
                       method: 'PATCH',
                       body: JSON.stringify({ creditLimit: nextLimit }),
@@ -1497,10 +1594,11 @@ export function AdminPage() {
                       ),
                     );
                     setCreditModal(null);
+                    setModalError('');
                     showSuccess(`Đã cập nhật hạn mức cho ${creditModal.companyName}`);
                     void loadUsersOnly();
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Cập nhật hạn mức thất bại');
+                    setModalError(err instanceof Error ? err.message : 'Cập nhật hạn mức thất bại');
                   }
                 }}
               >
@@ -1514,11 +1612,19 @@ export function AdminPage() {
       {/* Modal thêm/sửa mốc giá bậc */}
       <Modal
         open={!!tierModal}
-        onClose={() => setTierModal(null)}
+        onClose={() => {
+          setTierModal(null);
+          setModalError('');
+        }}
         title={tierModal?.mode === 'create' ? 'Thêm mốc giá bậc mới' : 'Chỉnh sửa mốc giá bậc'}
       >
         {tierModal && (
           <div className="space-y-3 text-sm">
+            {modalError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {modalError}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
@@ -1570,13 +1676,23 @@ export function AdminPage() {
       {/* Modal thêm/sửa sản phẩm */}
       <Modal
         open={!!productModal}
-        onClose={() => setProductModal(null)}
+        onClose={() => {
+          setProductModal(null);
+          setModalError('');
+        }}
         title={productModal?.mode === 'create' ? 'Thêm sản phẩm mới' : 'Cập nhật sản phẩm'}
       >
         {productModal && (
           <div className="space-y-3">
+            {modalError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {modalError}
+              </div>
+            )}
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Mã SKU</label>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Mã SKU <span className="text-red-500">*</span>
+              </label>
               <Input
                 value={productModal.sku}
                 onChange={(e) => setProductModal({ ...productModal, sku: e.target.value })}
@@ -1680,11 +1796,19 @@ export function AdminPage() {
       {/* Modal cập nhật tồn kho */}
       <Modal
         open={!!stockModal}
-        onClose={() => setStockModal(null)}
+        onClose={() => {
+          setStockModal(null);
+          setModalError('');
+        }}
         title={`Cập nhật tồn kho: ${stockModal?.name || ''}`}
       >
         {stockModal && (
           <div className="space-y-3">
+            {modalError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {modalError}
+              </div>
+            )}
             <div className="text-xs text-slate-600">
               Số lượng đang giữ cho các đơn chưa xuất kho:{' '}
               <strong>{stockModal.stockReserved}</strong>. Tồn kho thực tế mới phải ≥{' '}
@@ -1708,11 +1832,19 @@ export function AdminPage() {
       {/* Modal chỉnh sửa tài khoản */}
       <Modal
         open={!!editUserModal}
-        onClose={() => setEditUserModal(null)}
+        onClose={() => {
+          setEditUserModal(null);
+          setModalError('');
+        }}
         title={`Cập nhật tài khoản: @${editUserModal?.username || ''}`}
       >
         {editUserModal && (
           <div className="space-y-3 text-sm">
+            {modalError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {modalError}
+              </div>
+            )}
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">Họ tên</label>
               <Input
@@ -1752,13 +1884,17 @@ export function AdminPage() {
               </Button>
               <Button
                 onClick={async () => {
-                  setError('');
+                  setModalError('');
+                  if (!editUserModal.fullName.trim()) {
+                    setModalError('Vui lòng nhập Họ và tên');
+                    return;
+                  }
                   try {
                     await apiFetch(`/api/admin/users/${editUserModal.id}`, {
                       method: 'PATCH',
                       body: JSON.stringify({
-                        fullName: editUserModal.fullName,
-                        email: editUserModal.email || null,
+                        fullName: editUserModal.fullName.trim(),
+                        email: editUserModal.email.trim() || null,
                         role: editUserModal.role,
                       }),
                     });
@@ -1767,18 +1903,19 @@ export function AdminPage() {
                         u.id === editUserModal.id
                           ? {
                               ...u,
-                              fullName: editUserModal.fullName,
-                              email: editUserModal.email || null,
+                              fullName: editUserModal.fullName.trim(),
+                              email: editUserModal.email.trim() || null,
                               role: editUserModal.role,
                             }
                           : u,
                       ),
                     );
                     setEditUserModal(null);
+                    setModalError('');
                     showSuccess('Đã cập nhật thông tin tài khoản');
                     void loadUsersOnly();
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Cập nhật thất bại');
+                    setModalError(err instanceof Error ? err.message : 'Cập nhật thất bại');
                   }
                 }}
               >
@@ -1790,9 +1927,21 @@ export function AdminPage() {
       </Modal>
 
       {/* Modal tạo tài khoản */}
-      <Modal open={!!userModal} onClose={() => setUserModal(null)} title="Tạo tài khoản mới">
+      <Modal
+        open={!!userModal}
+        onClose={() => {
+          setUserModal(null);
+          setModalError('');
+        }}
+        title="Tạo tài khoản mới"
+      >
         {userModal && (
           <div className="space-y-3 text-sm">
+            {modalError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {modalError}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium">Email đăng nhập</label>
