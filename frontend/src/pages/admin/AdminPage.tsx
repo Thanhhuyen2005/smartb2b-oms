@@ -95,6 +95,7 @@ export function AdminPage() {
     category: string;
     basePrice: string;
     stockReal: string;
+    imageUrl: string;
   } | null>(null);
 
   const [stockModal, setStockModal] = useState<{
@@ -248,6 +249,7 @@ export function AdminPage() {
             category: productModal.category,
             basePrice: Number(productModal.basePrice),
             stockReal: Number(productModal.stockReal),
+            imageUrl: productModal.imageUrl.trim() || null,
           }),
         });
         showSuccess('Đã thêm sản phẩm mới');
@@ -259,6 +261,7 @@ export function AdminPage() {
             name: productModal.name,
             category: productModal.category,
             basePrice: Number(productModal.basePrice),
+            imageUrl: productModal.imageUrl.trim() || null,
           }),
         });
         showSuccess('Đã cập nhật thông tin sản phẩm');
@@ -896,6 +899,7 @@ export function AdminPage() {
                     category: '',
                     basePrice: '0',
                     stockReal: '0',
+                    imageUrl: '',
                   })
                 }
                 className="inline-flex h-9 items-center gap-1.5 rounded-[4px] bg-[#2563EB] px-4 text-[13px] font-medium text-[#EEEFFF] shadow-[0px_1px_2px_rgba(0,0,0,0.05)] hover:bg-[#1D4ED8] cursor-pointer"
@@ -1021,6 +1025,7 @@ export function AdminPage() {
                                   category: p.category,
                                   basePrice: String(p.basePrice),
                                   stockReal: String(p.stockReal),
+                                  imageUrl: p.imageUrl || '',
                                 })
                               }
                               className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] bg-[#EFF4FF] text-[#434655] hover:bg-[#DBE1FF] hover:text-[#004AC6] cursor-pointer"
@@ -1550,6 +1555,55 @@ export function AdminPage() {
                 value={productModal.basePrice}
                 onChange={(e) => setProductModal({ ...productModal, basePrice: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Hình ảnh sản phẩm (URL hoặc chọn từ máy)
+              </label>
+              <div className="flex items-center gap-2">
+                <Input
+                  value={productModal.imageUrl}
+                  onChange={(e) => setProductModal({ ...productModal, imageUrl: e.target.value })}
+                  placeholder="https://... hoặc chọn ảnh từ máy"
+                />
+                <label className="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                  Chọn ảnh
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === 'string') {
+                          setProductModal((prev) =>
+                            prev ? { ...prev, imageUrl: reader.result as string } : prev,
+                          );
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+              </div>
+              {productModal.imageUrl && (
+                <div className="mt-2 flex items-center gap-3">
+                  <img
+                    src={productModal.imageUrl}
+                    alt="Preview"
+                    className="h-14 w-14 rounded-lg border border-slate-200 bg-slate-50 object-contain p-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setProductModal({ ...productModal, imageUrl: '' })}
+                    className="text-xs text-red-600 hover:underline cursor-pointer"
+                  >
+                    Xóa ảnh
+                  </button>
+                </div>
+              )}
             </div>
             {productModal.mode === 'create' && (
               <div>
