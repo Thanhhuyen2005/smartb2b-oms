@@ -16,6 +16,17 @@ const loginSchema = z
     message: 'Vui lòng nhập email đăng nhập',
   });
 
+function getCookieOptions() {
+  const isCrossSiteHttps =
+    process.env.NODE_ENV === 'production' ||
+    (process.env.FRONTEND_URL || '').startsWith('https://');
+  return {
+    httpOnly: true,
+    sameSite: (isCrossSiteHttps ? 'none' : 'lax') as 'none' | 'lax',
+    secure: isCrossSiteHttps,
+  };
+}
+
 export function createAuthRouter(prisma: PrismaClient) {
   const router = Router();
   const { requireAuth } = createAuthMiddleware(prisma);
@@ -44,10 +55,9 @@ export function createAuthRouter(prisma: PrismaClient) {
       }
 
       const token = jwt.sign({ userId: user.id }, getJwtSecret(), { expiresIn: '7d' });
+      const cookieOpts = getCookieOptions();
       res.cookie('token', token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: false,
+        ...cookieOpts,
         maxAge: 7 * 24 * 60 * 60 * 1000,
       });
 
@@ -67,7 +77,7 @@ export function createAuthRouter(prisma: PrismaClient) {
   });
 
   router.post('/logout', (_req, res) => {
-    res.clearCookie('token');
+    res.clearCookie('token', getCookieOptions());
     res.json({ message: 'Đã đăng xuất' });
   });
 

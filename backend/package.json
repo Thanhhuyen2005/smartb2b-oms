@@ -7,6 +7,8 @@
     "dev": "node ./node_modules/tsx/dist/cli.mjs watch src/index.ts",
     "build": "node ./node_modules/typescript/bin/tsc",
     "start": "node dist/index.js",
+    "start:prod": "node ./node_modules/prisma/build/index.js migrate deploy && node ./node_modules/tsx/dist/cli.mjs prisma/seed.ts && node dist/index.js",
+    "postinstall": "node ./node_modules/prisma/build/index.js generate",
     "prisma:generate": "node ./node_modules/prisma/build/index.js generate",
     "prisma:migrate": "node ./node_modules/prisma/build/index.js migrate dev",
     "seed": "node ./node_modules/tsx/dist/cli.mjs prisma/seed.ts",
