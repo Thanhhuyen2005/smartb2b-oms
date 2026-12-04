@@ -81,6 +81,7 @@ export function StaffDashboardPage() {
   } | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
     setDealerFilter('ALL');
@@ -141,18 +142,42 @@ export function StaffDashboardPage() {
   }, [allOrders, sidebarTab, statusFilter, dealerFilter, slipFilter, search]);
 
   const runAction = async (url: string, body?: unknown) => {
+    if (actionLoading) return;
     setError('');
+    setActionLoading(true);
     try {
-      await apiFetch(url, {
+      const res = await apiFetch<{
+        order?: StaffOrder;
+        phieuXuatKho?: StaffOrder['phieuXuatKho'];
+      }>(url, {
         method: 'POST',
         body: body ? JSON.stringify(body) : undefined,
       });
+
+      if (res.order) {
+        setAllOrders((prev) =>
+          prev.map((o) => (o.id === res.order!.id ? res.order! : o)),
+        );
+      } else if (res.phieuXuatKho) {
+        const match = url.match(/\/orders\/(\d+)\//);
+        const orderId = match ? Number(match[1]) : null;
+        if (orderId) {
+          setAllOrders((prev) =>
+            prev.map((o) =>
+              o.id === orderId ? { ...o, phieuXuatKho: res.phieuXuatKho! } : o,
+            ),
+          );
+        }
+      }
+
       setSelected(null);
       setReasonModal(null);
       setReason('');
-      await loadOrders();
+      void loadOrders();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Thao tác thất bại');
+    } finally {
+      setActionLoading(false);
     }
   };
 
