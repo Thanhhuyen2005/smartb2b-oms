@@ -200,7 +200,7 @@ export function createDealerRouter(prisma: PrismaClient) {
             SET stock_reserved = stock_reserved + ${item.quantity},
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = ${item.productId}
-              AND is_hidden = 0
+              AND is_hidden = ${false}
               AND (stock_real - stock_reserved) >= ${item.quantity}
           `;
           if (affected === 0) {
