@@ -63,14 +63,15 @@ export function createDealerRouter(prisma: PrismaClient) {
       const { items, paymentMethod } = previewCartSchema.parse(req.body);
       const normalized = normalizeCartItems(items);
 
-      const dealer = await prisma.daiLy.findUnique({
-        where: { id: req.user!.dealerId! },
-      });
-      if (!dealer) {
-        throw new AppError(404, 'DEALER_NOT_FOUND', 'Không tìm thấy hồ sơ đại lý');
-      }
+      const totalQuantity = normalized.reduce((sum, i) => sum + i.quantity, 0);
 
       if (normalized.length === 0) {
+        const dealer = await prisma.daiLy.findUnique({
+          where: { id: req.user!.dealerId! },
+        });
+        if (!dealer) {
+          throw new AppError(404, 'DEALER_NOT_FOUND', 'Không tìm thấy hồ sơ đại lý');
+        }
         res.json({
           items: [],
           totalQuantity: 0,
@@ -88,13 +89,17 @@ export function createDealerRouter(prisma: PrismaClient) {
         return;
       }
 
-      const products = await prisma.sanPham.findMany({
-        where: { id: { in: normalized.map((i) => i.productId) } },
-      });
+      const [dealer, products, discountPercent] = await Promise.all([
+        prisma.daiLy.findUnique({ where: { id: req.user!.dealerId! } }),
+        prisma.sanPham.findMany({
+          where: { id: { in: normalized.map((i) => i.productId) } },
+        }),
+        getTierDiscountPercent(prisma, totalQuantity),
+      ]);
+      if (!dealer) {
+        throw new AppError(404, 'DEALER_NOT_FOUND', 'Không tìm thấy hồ sơ đại lý');
+      }
       const productMap = new Map(products.map((p) => [p.id, p]));
-
-      const totalQuantity = normalized.reduce((sum, i) => sum + i.quantity, 0);
-      const discountPercent = await getTierDiscountPercent(prisma, totalQuantity);
 
       let subtotalAmount = 0;
       let hasIssues = false;
@@ -350,28 +355,28 @@ export function createDealerRouter(prisma: PrismaClient) {
 
   router.get('/debt', async (req, res, next) => {
     try {
-      const dealer = await prisma.daiLy.findUnique({
-        where: { id: req.user!.dealerId! },
-      });
+      const dealerId = req.user!.dealerId!;
+      const [dealer, debtOrders] = await Promise.all([
+        prisma.daiLy.findUnique({ where: { id: dealerId } }),
+        prisma.donHang.findMany({
+          where: {
+            dealerId,
+            paymentMethod: 'CREDIT',
+            status: { in: ['APPROVED', 'SHIPPED'] },
+          },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            orderCode: true,
+            status: true,
+            totalAmount: true,
+            createdAt: true,
+          },
+        }),
+      ]);
       if (!dealer) {
         throw new AppError(404, 'DEALER_NOT_FOUND', 'Không tìm thấy hồ sơ đại lý');
       }
-
-      const debtOrders = await prisma.donHang.findMany({
-        where: {
-          dealerId: dealer.id,
-          paymentMethod: 'CREDIT',
-          status: { in: ['APPROVED', 'SHIPPED'] },
-        },
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          orderCode: true,
-          status: true,
-          totalAmount: true,
-          createdAt: true,
-        },
-      });
 
       res.json({
         creditLimit: dealer.creditLimit,

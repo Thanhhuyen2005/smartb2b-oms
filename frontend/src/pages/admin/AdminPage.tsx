@@ -153,6 +153,16 @@ export function AdminPage() {
     setUsers(uRes.users);
   }, []);
 
+  const loadProductsOnly = useCallback(async () => {
+    const pRes = await apiFetch<{ products: AdminProduct[] }>('/api/admin/products');
+    setProducts(pRes.products);
+  }, []);
+
+  const loadUsersOnly = useCallback(async () => {
+    const uRes = await apiFetch<{ users: AdminUser[] }>('/api/admin/users');
+    setUsers(uRes.users);
+  }, []);
+
   useEffect(() => {
     loadAll();
   }, [loadAll]);
@@ -241,7 +251,7 @@ export function AdminPage() {
     setError('');
     try {
       if (productModal.mode === 'create') {
-        await apiFetch('/api/admin/products', {
+        const res = await apiFetch<{ product: AdminProduct }>('/api/admin/products', {
           method: 'POST',
           body: JSON.stringify({
             sku: productModal.sku,
@@ -252,9 +262,12 @@ export function AdminPage() {
             imageUrl: productModal.imageUrl.trim() || null,
           }),
         });
+        if (res.product) {
+          setProducts((prev) => [res.product, ...prev]);
+        }
         showSuccess('Đã thêm sản phẩm mới');
       } else {
-        await apiFetch(`/api/admin/products/${productModal.id}`, {
+        const res = await apiFetch<{ product: AdminProduct }>(`/api/admin/products/${productModal.id}`, {
           method: 'PATCH',
           body: JSON.stringify({
             sku: productModal.sku,
@@ -264,10 +277,15 @@ export function AdminPage() {
             imageUrl: productModal.imageUrl.trim() || null,
           }),
         });
+        if (res.product) {
+          setProducts((prev) =>
+            prev.map((p) => (p.id === res.product.id ? { ...p, ...res.product } : p)),
+          );
+        }
         showSuccess('Đã cập nhật thông tin sản phẩm');
       }
       setProductModal(null);
-      await loadAll();
+      void loadProductsOnly();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lưu sản phẩm thất bại');
     }
@@ -277,13 +295,21 @@ export function AdminPage() {
     if (!stockModal) return;
     setError('');
     try {
+      const nextStock = Number(stockModal.stockReal);
       await apiFetch(`/api/admin/products/${stockModal.id}/stock`, {
         method: 'PATCH',
-        body: JSON.stringify({ stockReal: Number(stockModal.stockReal) }),
+        body: JSON.stringify({ stockReal: nextStock }),
       });
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === stockModal.id
+            ? { ...p, stockReal: nextStock, stockAvailable: nextStock - p.stockReserved }
+            : p,
+        ),
+      );
       setStockModal(null);
       showSuccess('Đã cập nhật tồn kho thực tế');
-      await loadAll();
+      void loadProductsOnly();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cập nhật tồn kho thất bại');
     }
@@ -296,8 +322,8 @@ export function AdminPage() {
         method: 'PUT',
         body: JSON.stringify({ tiers: nextTiers }),
       });
+      setTiers(nextTiers);
       showSuccess('Đã lưu cấu hình mốc giá bậc');
-      await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lưu mốc giá bậc thất bại');
     }
@@ -326,7 +352,6 @@ export function AdminPage() {
         body: JSON.stringify({ hours: Number(autoCancelHours) }),
       });
       showSuccess('Đã lưu cấu hình thời hạn tự hủy đơn');
-      await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lưu cấu hình thất bại');
     }
@@ -336,7 +361,7 @@ export function AdminPage() {
     if (!userModal) return;
     setError('');
     try {
-      await apiFetch('/api/admin/users', {
+      const res = await apiFetch<{ user: AdminUser }>('/api/admin/users', {
         method: 'POST',
         body: JSON.stringify({
           email: userModal.email,
@@ -354,9 +379,12 @@ export function AdminPage() {
               : undefined,
         }),
       });
+      if (res.user) {
+        setUsers((prev) => [res.user, ...prev]);
+      }
       setUserModal(null);
       showSuccess('Đã tạo tài khoản mới');
-      await loadAll();
+      void loadUsersOnly();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Tạo tài khoản thất bại');
     }
@@ -997,10 +1025,15 @@ export function AdminPage() {
                             type="button"
                             title={p.isHidden ? 'Bấm để hiện sản phẩm' : 'Bấm để ẩn sản phẩm'}
                             onClick={async () => {
+                              setProducts((prev) =>
+                                prev.map((item) =>
+                                  item.id === p.id ? { ...item, isHidden: !item.isHidden } : item,
+                                ),
+                              );
                               await apiFetch(`/api/admin/products/${p.id}/toggle-hide`, {
                                 method: 'PATCH',
                               });
-                              await loadAll();
+                              void loadProductsOnly();
                             }}
                             className={`mx-auto flex h-5 w-9 items-center rounded-[12px] p-0.5 transition-colors cursor-pointer ${
                               !p.isHidden
@@ -1041,8 +1074,9 @@ export function AdminPage() {
                                   await apiFetch(`/api/admin/products/${p.id}`, {
                                     method: 'DELETE',
                                   });
+                                  setProducts((prev) => prev.filter((item) => item.id !== p.id));
                                   showSuccess('Đã xóa sản phẩm');
-                                  await loadAll();
+                                  void loadProductsOnly();
                                 } catch (err) {
                                   setError(err instanceof Error ? err.message : 'Không thể xóa');
                                 }
@@ -1331,10 +1365,15 @@ export function AdminPage() {
                               onClick={async () => {
                                 setError('');
                                 try {
+                                  setUsers((prev) =>
+                                    prev.map((item) =>
+                                      item.id === u.id ? { ...item, isLocked: !item.isLocked } : item,
+                                    ),
+                                  );
                                   await apiFetch(`/api/admin/users/${u.id}/lock`, {
                                     method: 'PATCH',
                                   });
-                                  await loadAll();
+                                  void loadUsersOnly();
                                 } catch (err) {
                                   setError(err instanceof Error ? err.message : 'Thao tác thất bại');
                                 }
@@ -1386,8 +1425,9 @@ export function AdminPage() {
                                     await apiFetch(`/api/admin/users/${u.id}`, {
                                       method: 'DELETE',
                                     });
+                                    setUsers((prev) => prev.filter((item) => item.id !== u.id));
                                     showSuccess('Đã xóa tài khoản');
-                                    await loadAll();
+                                    void loadUsersOnly();
                                   } catch (err) {
                                     setError(
                                       err instanceof Error ? err.message : 'Không thể xóa tài khoản',
@@ -1444,13 +1484,21 @@ export function AdminPage() {
                 onClick={async () => {
                   setError('');
                   try {
+                    const nextLimit = Number(creditModal.creditLimit);
                     await apiFetch(`/api/admin/dealers/${creditModal.dealerId}/credit-limit`, {
                       method: 'PATCH',
-                      body: JSON.stringify({ creditLimit: Number(creditModal.creditLimit) }),
+                      body: JSON.stringify({ creditLimit: nextLimit }),
                     });
+                    setUsers((prev) =>
+                      prev.map((u) =>
+                        u.daiLy?.id === creditModal.dealerId
+                          ? { ...u, daiLy: { ...u.daiLy, creditLimit: nextLimit } }
+                          : u,
+                      ),
+                    );
                     setCreditModal(null);
                     showSuccess(`Đã cập nhật hạn mức cho ${creditModal.companyName}`);
-                    await loadAll();
+                    void loadUsersOnly();
                   } catch (err) {
                     setError(err instanceof Error ? err.message : 'Cập nhật hạn mức thất bại');
                   }
@@ -1714,9 +1762,21 @@ export function AdminPage() {
                         role: editUserModal.role,
                       }),
                     });
+                    setUsers((prev) =>
+                      prev.map((u) =>
+                        u.id === editUserModal.id
+                          ? {
+                              ...u,
+                              fullName: editUserModal.fullName,
+                              email: editUserModal.email || null,
+                              role: editUserModal.role,
+                            }
+                          : u,
+                      ),
+                    );
                     setEditUserModal(null);
                     showSuccess('Đã cập nhật thông tin tài khoản');
-                    await loadAll();
+                    void loadUsersOnly();
                   } catch (err) {
                     setError(err instanceof Error ? err.message : 'Cập nhật thất bại');
                   }

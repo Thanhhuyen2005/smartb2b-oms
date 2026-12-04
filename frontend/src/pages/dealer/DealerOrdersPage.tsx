@@ -81,8 +81,11 @@ export function DealerOrdersPage() {
     setError('');
     try {
       await apiFetch(`/api/dealer/orders/${orderId}/cancel`, { method: 'POST' });
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, status: 'CANCELLED' } : o)),
+      );
       setSelected(null);
-      await loadOrders();
+      void loadOrders();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Hủy đơn thất bại');
     }
