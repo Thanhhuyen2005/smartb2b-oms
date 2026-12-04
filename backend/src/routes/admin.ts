@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { PrismaClient } from '@prisma/client';
 import { AppError } from '../lib/errors.js';
-import { createAuthMiddleware } from '../middleware/auth.js';
+import { createAuthMiddleware, invalidateAuthCache } from '../middleware/auth.js';
 
 const createProductSchema = z.object({
   sku: z.string().trim().min(1, 'Mã SKU không được trống'),
@@ -378,6 +378,7 @@ export function createAdminRouter(prisma: PrismaClient) {
           daiLy: true,
         },
       });
+      invalidateAuthCache(id);
       res.json({ user });
     } catch (err) {
       next(err);
@@ -405,6 +406,7 @@ export function createAdminRouter(prisma: PrismaClient) {
           isLocked: true,
         },
       });
+      invalidateAuthCache(id);
       res.json({ user });
     } catch (err) {
       next(err);

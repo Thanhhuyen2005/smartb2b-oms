@@ -26,6 +26,14 @@ export function getJwtSecret() {
   return process.env.JWT_SECRET || 'smartb2b-oms-super-secret-dev-key-2026';
 }
 
+const AUTH_CACHE_TTL_MS = 10_000;
+const authCache = new Map<number, { user: AuthUser; isLocked: boolean; exp: number }>();
+
+export function invalidateAuthCache(userId?: number) {
+  if (userId !== undefined) authCache.delete(userId);
+  else authCache.clear();
+}
+
 export function createAuthMiddleware(prisma: PrismaClient) {
   async function requireAuth(req: Request, _res: Response, next: NextFunction) {
     try {
@@ -44,19 +52,27 @@ export function createAuthMiddleware(prisma: PrismaClient) {
         throw new AppError(401, 'INVALID_TOKEN', 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ');
       }
 
+      const cached = authCache.get(payload.userId);
+      if (cached && cached.exp > Date.now()) {
+        if (cached.isLocked) {
+          throw new AppError(403, 'ACCOUNT_LOCKED', 'Tài khoản của bạn đã bị khóa');
+        }
+        req.user = cached.user;
+        next();
+        return;
+      }
+
       const dbUser = await prisma.nguoiDung.findUnique({
         where: { id: payload.userId },
         include: { daiLy: { select: { id: true } } },
       });
 
       if (!dbUser) {
+        authCache.delete(payload.userId);
         throw new AppError(401, 'UNAUTHORIZED', 'Tài khoản không tồn tại');
       }
-      if (dbUser.isLocked) {
-        throw new AppError(403, 'ACCOUNT_LOCKED', 'Tài khoản của bạn đã bị khóa');
-      }
 
-      req.user = {
+      const authUser: AuthUser = {
         id: dbUser.id,
         username: dbUser.username,
         email: dbUser.email,
@@ -64,6 +80,17 @@ export function createAuthMiddleware(prisma: PrismaClient) {
         role: dbUser.role as UserRole,
         dealerId: dbUser.daiLy?.id ?? null,
       };
+      authCache.set(dbUser.id, {
+        user: authUser,
+        isLocked: dbUser.isLocked,
+        exp: Date.now() + AUTH_CACHE_TTL_MS,
+      });
+
+      if (dbUser.isLocked) {
+        throw new AppError(403, 'ACCOUNT_LOCKED', 'Tài khoản của bạn đã bị khóa');
+      }
+
+      req.user = authUser;
       next();
     } catch (err) {
       next(err);
