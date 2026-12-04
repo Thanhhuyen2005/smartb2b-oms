@@ -57,12 +57,25 @@ export function DealerCartPage() {
 
   useEffect(() => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
-    apiFetch<PreviewResponse>('/api/dealer/cart/preview', {
-      method: 'POST',
-      body: JSON.stringify({ items: cart, paymentMethod }),
-    })
-      .then(setPreview)
-      .catch(() => {});
+    if (cart.length === 0) {
+      setPreview(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      apiFetch<PreviewResponse>('/api/dealer/cart/preview', {
+        method: 'POST',
+        body: JSON.stringify({ items: cart, paymentMethod }),
+      })
+        .then((res) => {
+          if (!cancelled) setPreview(res);
+        })
+        .catch(() => {});
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [cart, paymentMethod]);
 
   const updateQty = (productId: number, qty: number) => {
